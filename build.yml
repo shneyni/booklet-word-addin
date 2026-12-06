@@ -1,0 +1,33 @@
+name: build
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Unit tests (imposition)
+        run: dotnet test tests/BookletAddin.Tests/BookletAddin.Tests.csproj
+
+      - name: Stage files
+        shell: pwsh
+        run: ./build/stage.ps1
+
+      - name: Install Inno Setup
+        run: choco install innosetup -y --no-progress
+
+      - name: Build installer
+        shell: pwsh
+        run: '& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installer\BookletAddin.iss'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BookletPrint-Setup
+          path: dist/BookletPrint-Setup.exe
