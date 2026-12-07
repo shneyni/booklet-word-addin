@@ -30,32 +30,32 @@ Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
 
 [Registry]
 ; ה-CLSID נרשם בשתי התצוגות: Word 32 ביט קורא את Wow6432Node, Word 64 ביט את התצוגה הרגילה
-Root: HKCU; Subkey: "Software\Classes\CLSID\{#ClsId}"; ValueType: string; ValueData: "{#ProgId}"; Flags: uninsdeletekey 64bit
-Root: HKCU; Subkey: "Software\Classes\CLSID\{#ClsId}\ProgId"; ValueType: string; ValueData: "{#ProgId}"; Flags: 64bit
-Root: HKCU; Subkey: "Software\Classes\CLSID\{#ClsId}\Implemented Categories\{{62C8FE65-4EBB-45e7-B440-6E39B2CDBF29}"; ValueType: none; Flags: 64bit
-Root: HKCU; Subkey: "Software\Classes\CLSID\{#ClsId}\InprocServer32"; ValueType: string; ValueData: "mscoree.dll"; Flags: 64bit
-Root: HKCU; Subkey: "Software\Classes\CLSID\{#ClsId}\InprocServer32"; ValueType: string; ValueName: "ThreadingModel"; ValueData: "Both"; Flags: 64bit
-Root: HKCU; Subkey: "Software\Classes\CLSID\{#ClsId}\InprocServer32"; ValueType: string; ValueName: "Class"; ValueData: "BookletAddin.Connect"; Flags: 64bit
-Root: HKCU; Subkey: "Software\Classes\CLSID\{#ClsId}\InprocServer32"; ValueType: string; ValueName: "Assembly"; ValueData: "BookletAddin, Version={#AppVersion}.0, Culture=neutral, PublicKeyToken=null"; Flags: 64bit
-Root: HKCU; Subkey: "Software\Classes\CLSID\{#ClsId}\InprocServer32"; ValueType: string; ValueName: "RuntimeVersion"; ValueData: "v4.0.30319"; Flags: 64bit
-Root: HKCU; Subkey: "Software\Classes\CLSID\{#ClsId}\InprocServer32"; ValueType: string; ValueName: "CodeBase"; ValueData: "{code:CodeBase}"; Flags: 64bit
-Root: HKCU; Subkey: "Software\Classes\CLSID\{#ClsId}\InprocServer32\{#AppVersion}.0"; ValueType: string; ValueName: "Class"; ValueData: "BookletAddin.Connect"; Flags: 64bit
-Root: HKCU; Subkey: "Software\Classes\CLSID\{#ClsId}\InprocServer32\{#AppVersion}.0"; ValueType: string; ValueName: "Assembly"; ValueData: "BookletAddin, Version={#AppVersion}.0, Culture=neutral, PublicKeyToken=null"; Flags: 64bit
-Root: HKCU; Subkey: "Software\Classes\CLSID\{#ClsId}\InprocServer32\{#AppVersion}.0"; ValueType: string; ValueName: "RuntimeVersion"; ValueData: "v4.0.30319"; Flags: 64bit
-Root: HKCU; Subkey: "Software\Classes\CLSID\{#ClsId}\InprocServer32\{#AppVersion}.0"; ValueType: string; ValueName: "CodeBase"; ValueData: "{code:CodeBase}"; Flags: 64bit
-Root: HKCU; Subkey: "Software\Classes\CLSID\{#ClsId}"; ValueType: string; ValueData: "{#ProgId}"; Flags: uninsdeletekey 32bit
-Root: HKCU; Subkey: "Software\Classes\CLSID\{#ClsId}\ProgId"; ValueType: string; ValueData: "{#ProgId}"; Flags: 32bit
-Root: HKCU; Subkey: "Software\Classes\CLSID\{#ClsId}\Implemented Categories\{{62C8FE65-4EBB-45e7-B440-6E39B2CDBF29}"; ValueType: none; Flags: 32bit
-Root: HKCU; Subkey: "Software\Classes\CLSID\{#ClsId}\InprocServer32"; ValueType: string; ValueData: "mscoree.dll"; Flags: 32bit
-Root: HKCU; Subkey: "Software\Classes\CLSID\{#ClsId}\InprocServer32"; ValueType: string; ValueName: "ThreadingModel"; ValueData: "Both"; Flags: 32bit
-Root: HKCU; Subkey: "Software\Classes\CLSID\{#ClsId}\InprocServer32"; ValueType: string; ValueName: "Class"; ValueData: "BookletAddin.Connect"; Flags: 32bit
-Root: HKCU; Subkey: "Software\Classes\CLSID\{#ClsId}\InprocServer32"; ValueType: string; ValueName: "Assembly"; ValueData: "BookletAddin, Version={#AppVersion}.0, Culture=neutral, PublicKeyToken=null"; Flags: 32bit
-Root: HKCU; Subkey: "Software\Classes\CLSID\{#ClsId}\InprocServer32"; ValueType: string; ValueName: "RuntimeVersion"; ValueData: "v4.0.30319"; Flags: 32bit
-Root: HKCU; Subkey: "Software\Classes\CLSID\{#ClsId}\InprocServer32"; ValueType: string; ValueName: "CodeBase"; ValueData: "{code:CodeBase}"; Flags: 32bit
-Root: HKCU; Subkey: "Software\Classes\CLSID\{#ClsId}\InprocServer32\{#AppVersion}.0"; ValueType: string; ValueName: "Class"; ValueData: "BookletAddin.Connect"; Flags: 32bit
-Root: HKCU; Subkey: "Software\Classes\CLSID\{#ClsId}\InprocServer32\{#AppVersion}.0"; ValueType: string; ValueName: "Assembly"; ValueData: "BookletAddin, Version={#AppVersion}.0, Culture=neutral, PublicKeyToken=null"; Flags: 32bit
-Root: HKCU; Subkey: "Software\Classes\CLSID\{#ClsId}\InprocServer32\{#AppVersion}.0"; ValueType: string; ValueName: "RuntimeVersion"; ValueData: "v4.0.30319"; Flags: 32bit
-Root: HKCU; Subkey: "Software\Classes\CLSID\{#ClsId}\InprocServer32\{#AppVersion}.0"; ValueType: string; ValueName: "CodeBase"; ValueData: "{code:CodeBase}"; Flags: 32bit
+Root: HKCU64; Subkey: "Software\Classes\CLSID\{#ClsId}"; ValueType: string; ValueData: "{#ProgId}"; Flags: uninsdeletekey
+Root: HKCU64; Subkey: "Software\Classes\CLSID\{#ClsId}\ProgId"; ValueType: string; ValueData: "{#ProgId}"
+Root: HKCU64; Subkey: "Software\Classes\CLSID\{#ClsId}\Implemented Categories\{{62C8FE65-4EBB-45e7-B440-6E39B2CDBF29}"; ValueType: none
+Root: HKCU64; Subkey: "Software\Classes\CLSID\{#ClsId}\InprocServer32"; ValueType: string; ValueData: "mscoree.dll"
+Root: HKCU64; Subkey: "Software\Classes\CLSID\{#ClsId}\InprocServer32"; ValueType: string; ValueName: "ThreadingModel"; ValueData: "Both"
+Root: HKCU64; Subkey: "Software\Classes\CLSID\{#ClsId}\InprocServer32"; ValueType: string; ValueName: "Class"; ValueData: "BookletAddin.Connect"
+Root: HKCU64; Subkey: "Software\Classes\CLSID\{#ClsId}\InprocServer32"; ValueType: string; ValueName: "Assembly"; ValueData: "BookletAddin, Version={#AppVersion}.0, Culture=neutral, PublicKeyToken=null"
+Root: HKCU64; Subkey: "Software\Classes\CLSID\{#ClsId}\InprocServer32"; ValueType: string; ValueName: "RuntimeVersion"; ValueData: "v4.0.30319"
+Root: HKCU64; Subkey: "Software\Classes\CLSID\{#ClsId}\InprocServer32"; ValueType: string; ValueName: "CodeBase"; ValueData: "{code:CodeBase}"
+Root: HKCU64; Subkey: "Software\Classes\CLSID\{#ClsId}\InprocServer32\{#AppVersion}.0"; ValueType: string; ValueName: "Class"; ValueData: "BookletAddin.Connect"
+Root: HKCU64; Subkey: "Software\Classes\CLSID\{#ClsId}\InprocServer32\{#AppVersion}.0"; ValueType: string; ValueName: "Assembly"; ValueData: "BookletAddin, Version={#AppVersion}.0, Culture=neutral, PublicKeyToken=null"
+Root: HKCU64; Subkey: "Software\Classes\CLSID\{#ClsId}\InprocServer32\{#AppVersion}.0"; ValueType: string; ValueName: "RuntimeVersion"; ValueData: "v4.0.30319"
+Root: HKCU64; Subkey: "Software\Classes\CLSID\{#ClsId}\InprocServer32\{#AppVersion}.0"; ValueType: string; ValueName: "CodeBase"; ValueData: "{code:CodeBase}"
+Root: HKCU32; Subkey: "Software\Classes\CLSID\{#ClsId}"; ValueType: string; ValueData: "{#ProgId}"; Flags: uninsdeletekey
+Root: HKCU32; Subkey: "Software\Classes\CLSID\{#ClsId}\ProgId"; ValueType: string; ValueData: "{#ProgId}"
+Root: HKCU32; Subkey: "Software\Classes\CLSID\{#ClsId}\Implemented Categories\{{62C8FE65-4EBB-45e7-B440-6E39B2CDBF29}"; ValueType: none
+Root: HKCU32; Subkey: "Software\Classes\CLSID\{#ClsId}\InprocServer32"; ValueType: string; ValueData: "mscoree.dll"
+Root: HKCU32; Subkey: "Software\Classes\CLSID\{#ClsId}\InprocServer32"; ValueType: string; ValueName: "ThreadingModel"; ValueData: "Both"
+Root: HKCU32; Subkey: "Software\Classes\CLSID\{#ClsId}\InprocServer32"; ValueType: string; ValueName: "Class"; ValueData: "BookletAddin.Connect"
+Root: HKCU32; Subkey: "Software\Classes\CLSID\{#ClsId}\InprocServer32"; ValueType: string; ValueName: "Assembly"; ValueData: "BookletAddin, Version={#AppVersion}.0, Culture=neutral, PublicKeyToken=null"
+Root: HKCU32; Subkey: "Software\Classes\CLSID\{#ClsId}\InprocServer32"; ValueType: string; ValueName: "RuntimeVersion"; ValueData: "v4.0.30319"
+Root: HKCU32; Subkey: "Software\Classes\CLSID\{#ClsId}\InprocServer32"; ValueType: string; ValueName: "CodeBase"; ValueData: "{code:CodeBase}"
+Root: HKCU32; Subkey: "Software\Classes\CLSID\{#ClsId}\InprocServer32\{#AppVersion}.0"; ValueType: string; ValueName: "Class"; ValueData: "BookletAddin.Connect"
+Root: HKCU32; Subkey: "Software\Classes\CLSID\{#ClsId}\InprocServer32\{#AppVersion}.0"; ValueType: string; ValueName: "Assembly"; ValueData: "BookletAddin, Version={#AppVersion}.0, Culture=neutral, PublicKeyToken=null"
+Root: HKCU32; Subkey: "Software\Classes\CLSID\{#ClsId}\InprocServer32\{#AppVersion}.0"; ValueType: string; ValueName: "RuntimeVersion"; ValueData: "v4.0.30319"
+Root: HKCU32; Subkey: "Software\Classes\CLSID\{#ClsId}\InprocServer32\{#AppVersion}.0"; ValueType: string; ValueName: "CodeBase"; ValueData: "{code:CodeBase}"
 ; ProgId ורישום התוסף ב-Word
 Root: HKCU; Subkey: "Software\Classes\{#ProgId}"; ValueType: string; ValueData: "{#ProgId}"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\{#ProgId}\CLSID"; ValueType: string; ValueData: "{#ClsId}"
