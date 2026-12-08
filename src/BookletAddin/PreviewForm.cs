@@ -15,10 +15,9 @@ namespace BookletAddin
         private readonly PdfSource _pdf;
         private BookControl _book;
         private DropdownButton _paper, _flip, _printer, _copies;
-        private FlatButton _print, _close, _prev, _next;
+        private FlatButton _print, _close;
         private CenterText _info;
         private Panel _top, _nav;
-        private readonly ToolTip _tips = new ToolTip();
 
         public PreviewForm(PdfSource pdf)
         {
@@ -38,7 +37,6 @@ namespace BookletAddin
             LoadSettings();
             AttachHandlers();
             LayoutTop();
-            LayoutNav();
             UpdateNav();
         }
 
@@ -46,7 +44,7 @@ namespace BookletAddin
         private void BuildUi()
         {
             _top = new Panel { Dock = DockStyle.Top, Height = Theme.S(72), BackColor = Theme.Bg };
-            _nav = new Panel { Dock = DockStyle.Bottom, Height = Theme.S(84), BackColor = Theme.Bg };
+            _nav = new Panel { Dock = DockStyle.Bottom, Height = Theme.S(64), BackColor = Theme.Bg };
             _book = new BookControl(_pdf) { Dock = DockStyle.Fill };
 
             int h = Theme.S(38);
@@ -62,15 +60,10 @@ namespace BookletAddin
             _print = new FlatButton { Kind = ButtonKind.Accent, Text = "הדפס", Glyph = "\uE749", Height = h, Width = Theme.S(120) };
             _close = new FlatButton { Text = "סגור", Height = h, Width = Theme.S(84) };
 
-            int nb = Theme.S(44);
-            _prev = new FlatButton { Kind = ButtonKind.Icon, Glyph = "\uE76C", Size = new Size(nb, nb) }; // ›  קודם (ימין)
-            _next = new FlatButton { Kind = ButtonKind.Icon, Glyph = "\uE76B", Size = new Size(nb, nb) }; // ‹  הבא (שמאל)
-            _info = new CenterText();
-            _tips.SetToolTip(_prev, "הפתיחה הקודמת");
-            _tips.SetToolTip(_next, "הפתיחה הבאה");
+            _info = new CenterText { Dock = DockStyle.Fill };
 
             _top.Controls.AddRange(new Control[] { _paper, _flip, _printer, _copies, _print, _close });
-            _nav.Controls.AddRange(new Control[] { _prev, _next, _info });
+            _nav.Controls.Add(_info);
 
             Controls.Add(_book);
             Controls.Add(_nav);
@@ -100,10 +93,7 @@ namespace BookletAddin
 
             foreach (var c in new Control[] { _paper, _flip, _printer, _copies }) c.SizeChanged += (s, e) => LayoutTop();
             _top.Resize += (s, e) => LayoutTop();
-            _nav.Resize += (s, e) => LayoutNav();
 
-            _prev.Click += (s, e) => _book.Prev();
-            _next.Click += (s, e) => _book.Next();
             _book.SpreadChanged += (s, e) => UpdateNav();
             _print.Click += (s, e) => DoPrint();
             _close.Click += (s, e) => Close();
@@ -130,20 +120,8 @@ namespace BookletAddin
             _close.SetBounds(pad + Theme.S(120) + gap, y, Theme.S(84), h);
         }
 
-        private void LayoutNav()
-        {
-            int pad = Theme.S(32), b = _prev.Width;
-            int y = (_nav.Height - b) / 2;
-            _prev.SetBounds(_nav.Width - pad - b, y, b, b);
-            _next.SetBounds(pad, y, b, b);
-            int left = _next.Right + Theme.S(16), right = _prev.Left - Theme.S(16);
-            _info.SetBounds(left, 0, Math.Max(10, right - left), _nav.Height);
-        }
-
         private void UpdateNav()
         {
-            _prev.Enabled = _book.CanPrev;
-            _next.Enabled = _book.CanNext;
             int sheets = _book.PaddedPages / 4, blanks = _book.PaddedPages - _book.TotalPages;
             string sub = sheets + (sheets == 1 ? " גיליון" : " גיליונות") + " להדפסה" +
                          (blanks > 0 ? " · " + blanks + (blanks == 1 ? " עמוד ריק להשלמה" : " עמודים ריקים להשלמה") : "");
@@ -200,10 +178,5 @@ namespace BookletAddin
             catch { }
         }
 
-        protected override void Dispose(bool disposing)
-        {
-            if (disposing) _tips.Dispose();
-            base.Dispose(disposing);
-        }
     }
 }

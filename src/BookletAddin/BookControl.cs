@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Linq;
@@ -10,12 +11,15 @@ using System.Windows.Forms;
 namespace BookletAddin
 {
     /// <summary>
-    /// חוברת פתוחה: כל "פתיחה" מציגה שני עמודים זה לצד זה (כריכה מימין, כמו חוברת בעברית).
-    /// פתיחה 0 = הכריכה הקדמית (עמוד 1), האחרונה = הכריכה האחורית. עמודים מעבר לכמות האמיתית = ריקים (השלמה לכפולה של 4).
+    /// חוברת פתוחה מימין לשמאל (השדרה בימין). פתיחה s: עמוד 2s מימין ועמוד 2s+1 משמאל.
+    /// פתיחה 0 = הכריכה הקדמית (עמוד 1 לבדו), האחרונה = הכריכה האחורית. עמודים מעבר לכמות האמיתית = ריקים (השלמה לכפולה של 4).
+    /// מעבר בין פתיחות סמוכות מונפש כהפיכת דף.
     /// </summary>
     internal sealed class BookControl : Control
     {
         private struct Geo { public float PageW, PageH, Top, Cx; }
+
+        private const int FlipMs = 650;
 
         private readonly PdfSource _pdf;
         private readonly int _count;   // עמודים אמיתיים
@@ -28,7 +32,14 @@ namespace BookletAddin
         private CancellationTokenSource _cts;
         private Task _task;
         private readonly System.Windows.Forms.Timer _resizeTimer = new System.Windows.Forms.Timer { Interval = 120 };
+        private readonly System.Windows.Forms.Timer _animTimer = new System.Windows.Forms.Timer { Interval = 15 };
+        private readonly Stopwatch _sw = new Stopwatch();
+        private bool _animating;
+        private int _animFrom, _animTo;
         private readonly Font _numFont = Theme.Ui(9f);
+
+        private readonly FlatButton _btnPrev, _btnNext;
+        private readonly ToolTip _tips = new ToolTip();
 
         public event EventHandler SpreadChanged;
 
@@ -41,7 +52,24 @@ namespace BookletAddin
                      ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.Selectable, true);
             TabStop = true;
             BackColor = Theme.Bg;
+
+            int nb = Theme.S(44);
+            _btnPrev = new FlatButton { Kind = ButtonKind.Icon, Glyph = "\uE76C", Size = new Size(nb, nb) }; // › קודם (ימין)
+            _btnNext = new FlatButton { Kind = ButtonKind.Icon, Glyph = "\uE76B", Size = new Size(nb, nb) }; // ‹ הבא (שמאל)
+            _btnPrev.Click += (s, e) => Prev();
+            _btnNext.Click += (s, e) => Next();
+            Controls.Add(_btnPrev);
+            Controls.Add(_btnNext);
+            _tips.SetToolTip(_btnPrev, "הפתיחה הקודמת");
+            _tips.SetToolTip(_btnNext, "הפתיחה הבאה");
+
             _resizeTimer.Tick += (s, e) => { _resizeTimer.Stop(); Render(); };
+            _animTimer.Tick += (s, e) =>
+            {
+                if (_sw.ElapsedMilliseconds >= FlipMs) StopAnim();
+                Invalidate();
+            };
+            UpdateButtons();
         }
 
         public int SpreadCount { get { return _n / 2 + 1; } }
@@ -53,33 +81,67 @@ namespace BookletAddin
         public int Spread
         {
             get { return _spread; }
-            set
-            {
-                int v = Math.Max(0, Math.Min(SpreadCount - 1, value));
-                if (v == _spread) return;
-                _spread = v;
-                Invalidate();
-                Render();
-                var h = SpreadChanged;
-                if (h != null) h(this, EventArgs.Empty);
-            }
+            set { SetSpread(value); }
         }
 
-        public void Next() { Spread = _spread + 1; }
-        public void Prev() { Spread = _spread - 1; }
+        public void Next() { SetSpread(_spread + 1); }
+        public void Prev() { SetSpread(_spread - 1); }
 
         public PaperInfo Paper
         {
-            set { _paper = value; ClearCache(); Invalidate(); Render(); }
+            set { _paper = value; ClearCache(); PositionButtons(); Invalidate(); Render(); }
         }
 
-        /// <summary>right/left = מספרי עמודים בפתיחה (0 = אין).</summary>
+        private void SetSpread(int value)
+        {
+            int v = Math.Max(0, Math.Min(SpreadCount - 1, value));
+            if (v == _spread) return;
+
+            StopAnim(); // לחיצה נוספת באמצע הפיכה: מסיימים אותה מיד
+            int from = _spread;
+            _spread = v;
+            if (Math.Abs(v - from) == 1 && IsHandleCreated && Visible && Width > 100)
+            {
+                _animFrom = from; _animTo = v; _animating = true;
+                _sw.Restart();
+                _animTimer.Start();
+            }
+            UpdateButtons();
+            Invalidate();
+            Render();
+            var h = SpreadChanged;
+            if (h != null) h(this, EventArgs.Empty);
+        }
+
+        private void StopAnim()
+        {
+            _animating = false;
+            _animTimer.Stop();
+            _sw.Reset();
+        }
+
+        private void UpdateButtons()
+        {
+            _btnPrev.Enabled = CanPrev;
+            _btnNext.Enabled = CanNext;
+        }
+
+        /// <summary>הכפתורים בשני צידי החוברת, באמצע גובה העמודים.</summary>
+        private void PositionButtons()
+        {
+            if (Width < 100 || Height < 100) return;
+            var geo = Compute();
+            int b = _btnPrev.Width;
+            int y = (int)Math.Round(geo.Top + geo.PageH / 2f - b / 2f);
+            _btnPrev.Location = new Point(Width - Theme.S(24) - b, y);
+            _btnNext.Location = new Point(Theme.S(24), y);
+        }
+
+        // עמוד ימני = 2s, עמוד שמאלי = 2s+1 (0 = אין)
         private void PagesOf(int s, out int right, out int left)
         {
-            right = 0; left = 0;
-            if (s == 0) right = 1;                      // כריכה קדמית
-            else if (s == _n / 2) left = _n;            // כריכה אחורית
-            else { right = 2 * s; left = 2 * s + 1; }   // בחוברת מימין לשמאל: הזוגי מימין
+            right = (2 * s >= 1 && 2 * s <= _n) ? 2 * s : 0;
+            left = (2 * s + 1 <= _n) ? 2 * s + 1 : 0;
         }
 
         public string Describe()
@@ -100,11 +162,20 @@ namespace BookletAddin
         private Geo Compute()
         {
             float ratio = (float)((_paper.WidthMm / 2.0) / _paper.HeightMm); // עמוד = חצי גיליון
-            float marginX = Theme.S(40), marginTop = Theme.S(16), labelH = Theme.S(30);
+            float marginX = Theme.S(104), marginTop = Theme.S(16), labelH = Theme.S(30);
             float availW = Math.Max(10, Width - 2 * marginX);
             float availH = Math.Max(10, Height - marginTop - labelH);
             float h = Math.Min(availH, availW / 2f / ratio);
             return new Geo { PageH = h, PageW = h * ratio, Top = marginTop + (availH - h) / 2f, Cx = Width / 2f };
+        }
+
+        /// <summary>היסט אופקי: כריכה בודדת ממורכזת בתצוגה.</summary>
+        private float OffsetOf(int s, Geo geo)
+        {
+            int r, l; PagesOf(s, out r, out l);
+            if (l != 0 && r == 0) return geo.PageW / 2f;   // כריכה קדמית (משמאל לשדרה)
+            if (r != 0 && l == 0) return -geo.PageW / 2f;  // כריכה אחורית (מימין לשדרה)
+            return 0f;
         }
 
         private RectangleF Inner(Geo geo, float x)
@@ -192,25 +263,93 @@ namespace BookletAddin
         {
             var g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            g.InterpolationMode = _animating ? InterpolationMode.HighQualityBilinear : InterpolationMode.HighQualityBicubic;
             g.Clear(Theme.Bg);
             if (Width < 100 || Height < 100) return;
 
             var geo = Compute();
+            if (_animating) PaintAnimation(g, geo); else PaintStatic(g, geo);
+        }
+
+        private void PaintStatic(Graphics g, Geo geo)
+        {
             int r, l; PagesOf(_spread, out r, out l);
-            if (r != 0 && l != 0)
+            float cx = geo.Cx + OffsetOf(_spread, geo);
+            bool both = r != 0 && l != 0;
+            if (r != 0) DrawPageAt(g, geo, cx, r, both ? +1 : 0, true);
+            if (l != 0) DrawPageAt(g, geo, cx - geo.PageW, l, both ? -1 : 0, true);
+        }
+
+        /// <summary>הפיכת דף: העלה מסתובב סביב השדרה (כיווץ אופקי), ואז מופיע גבו בצד השני.</summary>
+        private void PaintAnimation(Graphics g, Geo geo)
+        {
+            double p = Math.Min(1.0, _sw.ElapsedMilliseconds / (double)FlipMs);
+            float e = (float)(p * p * (3 - 2 * p)); // האצה והאטה
+            bool next = _animTo > _animFrom;
+            int s = _animFrom;
+
+            float cx = geo.Cx + OffsetOf(_animFrom, geo) * (1 - e) + OffsetOf(_animTo, geo) * e;
+
+            int face1, face2, baseL, baseR;
+            if (next) { face1 = 2 * s + 1; face2 = 2 * s + 2; baseL = 2 * s + 3; baseR = 2 * s; }
+            else      { face1 = 2 * s;     face2 = 2 * s - 1; baseL = 2 * s + 1; baseR = 2 * s - 2; }
+
+            bool baseLExists = baseL >= 1 && baseL <= _n;
+            bool baseRExists = baseR >= 1 && baseR <= _n;
+            DrawPageAt(g, geo, cx - geo.PageW, baseL, baseRExists ? -1 : 0, true);
+            DrawPageAt(g, geo, cx, baseR, baseLExists ? +1 : 0, true);
+
+            float f = (float)Math.Abs(Math.Cos(Math.PI * e));
+            bool firstHalf = e < 0.5f;
+            bool onLeft = (next && firstHalf) || (!next && !firstHalf);
+            int page = firstHalf ? face1 : face2;
+            float x = onLeft ? cx - geo.PageW : cx;
+
+            DrawLeafShadow(g, geo, cx, onLeft, f, onLeft ? baseLExists : baseRExists);
+
+            if (f < 0.004f) return;
+            var state = g.Save();
+            g.TranslateTransform(cx, 0);
+            g.ScaleTransform(f, 1f);
+            g.TranslateTransform(-cx, 0);
+            DrawPageAt(g, geo, x, page, onLeft ? -1 : +1, false);
+            using (var shade = new SolidBrush(Color.FromArgb((int)(100 * (1f - f)), 0, 0, 0)))
+                g.FillRectangle(shade, x, geo.Top, geo.PageW, geo.PageH);
+            g.Restore(state);
+        }
+
+        private void DrawLeafShadow(Graphics g, Geo geo, float cx, bool onLeft, float f, bool baseExists)
+        {
+            if (!baseExists) return;
+            float intensity = 4f * f * (1f - f);
+            if (intensity <= 0.02f) return;
+            float sw = geo.PageW * 0.22f;
+            RectangleF region, basePage;
+            if (onLeft)
             {
-                DrawPage(g, geo, geo.Cx, r, +1);               // ימין: הכריכה (השדרה) בשמאל העמוד
-                DrawPage(g, geo, geo.Cx - geo.PageW, l, -1);   // שמאל: השדרה בימין העמוד
+                float xe = cx - geo.PageW * f;
+                region = new RectangleF(xe - sw, geo.Top, sw, geo.PageH);
+                basePage = new RectangleF(cx - geo.PageW, geo.Top, geo.PageW, geo.PageH);
             }
             else
             {
-                DrawPage(g, geo, geo.Cx - geo.PageW / 2f, r != 0 ? r : l, 0);
+                float xe = cx + geo.PageW * f;
+                region = new RectangleF(xe, geo.Top, sw, geo.PageH);
+                basePage = new RectangleF(cx, geo.Top, geo.PageW, geo.PageH);
             }
+            var clip = RectangleF.Intersect(region, basePage);
+            if (clip.Width < 1f) return;
+            int a = (int)(95 * intensity);
+            var c0 = Color.FromArgb(0, 0, 0, 0);
+            var c1 = Color.FromArgb(a, 0, 0, 0);
+            using (var lg = new LinearGradientBrush(region, onLeft ? c0 : c1, onLeft ? c1 : c0, LinearGradientMode.Horizontal))
+                g.FillRectangle(lg, clip);
         }
 
-        private void DrawPage(Graphics g, Geo geo, float x, int pageNo, int spine)
+        /// <param name="spine">+1: השדרה בשמאל העמוד; -1: בימין העמוד; 0: אין</param>
+        private void DrawPageAt(Graphics g, Geo geo, float x, int pageNo, int spine, bool label)
         {
+            if (pageNo < 1 || pageNo > _n) return;
             var page = new RectangleF(x, geo.Top, geo.PageW, geo.PageH);
 
             // צל רך
@@ -257,10 +396,12 @@ namespace BookletAddin
             using (var pen = new Pen(Color.FromArgb(70, 128, 128, 128)))
                 g.DrawRectangle(pen, page.X, page.Y, page.Width, page.Height);
 
-            // מספר עמוד
-            var label = new Rectangle((int)page.X, (int)(page.Bottom + Theme.S(8)), (int)page.Width, Theme.S(20));
-            TextRenderer.DrawText(g, pageNo <= _count ? pageNo.ToString() : "ריק", _numFont, label, Theme.SubText,
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.Top | TextFormatFlags.NoPadding | TextFormatFlags.RightToLeft);
+            if (label)
+            {
+                var lab = new Rectangle((int)page.X, (int)(page.Bottom + Theme.S(8)), (int)page.Width, Theme.S(20));
+                TextRenderer.DrawText(g, pageNo <= _count ? pageNo.ToString() : "ריק", _numFont, lab, Theme.SubText,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.Top | TextFormatFlags.NoPadding | TextFormatFlags.RightToLeft);
+            }
         }
 
         // ---------- קלט ----------
@@ -290,6 +431,7 @@ namespace BookletAddin
         protected override void OnResize(EventArgs e)
         {
             base.OnResize(e);
+            PositionButtons();
             Invalidate();
             _resizeTimer.Stop();
             _resizeTimer.Start();
@@ -298,6 +440,7 @@ namespace BookletAddin
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
+            PositionButtons();
             Render();
         }
 
@@ -305,12 +448,13 @@ namespace BookletAddin
         {
             if (disposing)
             {
-                _resizeTimer.Stop();
-                _resizeTimer.Dispose();
+                _resizeTimer.Stop(); _resizeTimer.Dispose();
+                _animTimer.Stop(); _animTimer.Dispose();
                 if (_cts != null) _cts.Cancel();
                 try { if (_task != null) _task.Wait(1500); } catch { }
                 ClearCache();
                 _numFont.Dispose();
+                _tips.Dispose();
             }
             base.Dispose(disposing);
         }
