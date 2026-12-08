@@ -49,7 +49,7 @@ namespace BookletAddin
 
             int h = Theme.S(38);
             _paper = new DropdownButton { Prefix = "נייר", Height = h, Items = Papers.All.Select(p => p.Label).ToArray() };
-            _flip = new DropdownButton { Prefix = "דו-צדדי", Height = h, Items = new[] { "הפיכה בצד הקצר", "הפיכה בצד הארוך" } };
+            _flip = new DropdownButton { Prefix = "דו-צדדי", Height = h, Items = new[] { "אוטומטי – הפיכה בצד הקצר", "אוטומטי – הפיכה בצד הארוך", "ידני (מדפסת חד-צדדית)" } };
             _printer = new DropdownButton
             {
                 Prefix = "מדפסת", Height = h, MaxWidth = Theme.S(300),
@@ -73,7 +73,8 @@ namespace BookletAddin
         private void LoadSettings()
         {
             _paper.SelectedIndex = Array.IndexOf(Papers.All, Papers.ByKey(Settings.Get("paper", "A4")));
-            _flip.SelectedIndex = Settings.Get("flip", "short") == "long" ? 1 : 0;
+            string flip = Settings.Get("flip", "short");
+            _flip.SelectedIndex = flip == "long" ? 1 : flip == "manual" ? 2 : 0;
 
             string def = new PrinterSettings().PrinterName;
             string saved = Settings.Get("printer", def);
@@ -88,7 +89,7 @@ namespace BookletAddin
         private void AttachHandlers()
         {
             _paper.SelectedIndexChanged += (s, e) => { Settings.Set("paper", SelectedPaper.Key); _book.Paper = SelectedPaper; UpdateNav(); };
-            _flip.SelectedIndexChanged += (s, e) => Settings.Set("flip", ShortEdge ? "short" : "long");
+            _flip.SelectedIndexChanged += (s, e) => Settings.Set("flip", Mode == DuplexMode.LongEdge ? "long" : Mode == DuplexMode.Manual ? "manual" : "short");
             _printer.SelectedIndexChanged += (s, e) => Settings.Set("printer", _printer.SelectedText ?? "");
 
             foreach (var c in new Control[] { _paper, _flip, _printer, _copies }) c.SizeChanged += (s, e) => LayoutTop();
@@ -101,7 +102,10 @@ namespace BookletAddin
         }
 
         private PaperInfo SelectedPaper { get { return Papers.All[Math.Max(0, _paper.SelectedIndex)]; } }
-        private bool ShortEdge { get { return _flip.SelectedIndex != 1; } }
+        private DuplexMode Mode
+        {
+            get { return _flip.SelectedIndex == 1 ? DuplexMode.LongEdge : _flip.SelectedIndex == 2 ? DuplexMode.Manual : DuplexMode.ShortEdge; }
+        }
 
         // ---------- סידור ידני (פיזי, ימין לשמאל) ----------
         private void LayoutTop()
@@ -149,7 +153,7 @@ namespace BookletAddin
             _print.Enabled = false;
             try
             {
-                BookletPrinter.Print(_pdf, SelectedPaper, ShortEdge, _printer.SelectedText, _copies.SelectedIndex + 1, this);
+                BookletPrinter.Print(_pdf, SelectedPaper, Mode, _printer.SelectedText, _copies.SelectedIndex + 1, this);
             }
             catch (Exception ex)
             {

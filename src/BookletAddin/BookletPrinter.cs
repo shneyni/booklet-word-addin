@@ -8,13 +8,15 @@ using System.Windows.Forms;
 
 namespace BookletAddin
 {
+    public enum DuplexMode { ShortEdge, LongEdge, Manual }
+
     public static class BookletPrinter
     {
         private const float PadMm = Imposition.PadMm;
         private const float PrintDpi = 220f;
 
-        /// <param name="shortEdgeFlip">true = הפיכה בצד הקצר (מתאים לחוברת בגיליון לרוחב)</param>
-        public static void Print(PdfSource pdf, PaperInfo paper, bool shortEdgeFlip, string printerName,
+        /// <param name="mode">ShortEdge/LongEdge = הדפסה דו-צדדית אוטומטית; Manual = שני מעברים (מדפסת חד-צדדית)</param>
+        public static void Print(PdfSource pdf, PaperInfo paper, DuplexMode mode, string printerName,
                                  int copies, IWin32Window owner)
         {
             var layout = Imposition.Impose(pdf.PageCount);
@@ -23,20 +25,24 @@ namespace BookletAddin
             if (!string.IsNullOrEmpty(printerName)) probe.PrinterName = printerName;
             if (!probe.IsValid) throw new InvalidOperationException("המדפסת שנבחרה אינה זמינה.");
 
-            if (probe.CanDuplex)
+            Log.Info("Print: printer=" + probe.PrinterName + " CanDuplex(reported)=" + probe.CanDuplex + " mode=" + mode);
+
+            // לא מסתמכים על CanDuplex: דרייברים רבים מדווחים false למרות שהמדפסת תומכת.
+            // המשתמש בוחר במפורש, וההגדרה נשלחת לדרייבר בכל מקרה.
+            if (mode != DuplexMode.Manual)
             {
                 PrintSides(pdf, paper, layout.Sides, probe.PrinterName, copies,
-                           shortEdgeFlip ? Duplex.Horizontal : Duplex.Vertical, "חוברת");
+                           mode == DuplexMode.ShortEdge ? Duplex.Horizontal : Duplex.Vertical, "חוברת");
                 return;
             }
 
-            // מדפסת בלי דו-צדדי: קודם כל החזיתות, אחר כך הגבים בסדר הפוך
+            // מצב ידני: קודם כל החזיתות, אחר כך הגבים בסדר הפוך
             var fronts = layout.Sides.Where(s => s.IsFront).OrderBy(s => s.Sheet).ToList();
             var backs = layout.Sides.Where(s => !s.IsFront).OrderByDescending(s => s.Sheet).ToList();
 
             PrintSides(pdf, paper, fronts, probe.PrinterName, 1, Duplex.Simplex, "חוברת - חזיתות");
             var r = MessageBox.Show(owner,
-                "המדפסת אינה תומכת בהדפסה דו-צדדית.\n\nהחזיתות הודפסו. קח את כל הערימה, הפוך אותה והחזר למגש ההזנה, ולחץ אישור להדפסת הגבים.",
+                "הדפסה ידנית דו-צדדית.\n\nהחזיתות הודפסו. קח את כל הערימה, הפוך אותה והחזר למגש ההזנה, ולחץ אישור להדפסת הגבים.",
                 "הדפס חוברת", MessageBoxButtons.OKCancel, MessageBoxIcon.Information,
                 MessageBoxDefaultButton.Button1, MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign);
             if (r != DialogResult.OK) return;
@@ -53,7 +59,8 @@ namespace BookletAddin
                 doc.PrinterSettings.PrinterName = printer;
                 doc.PrinterSettings.Copies = (short)Math.Max(1, copies);
                 doc.PrinterSettings.Collate = true;
-                if (doc.PrinterSettings.CanDuplex) doc.PrinterSettings.Duplex = duplex;
+                try { doc.PrinterSettings.Duplex = duplex; }
+                catch (Exception ex) { Log.Write(ex); }
 
                 doc.DefaultPageSettings.Landscape = true;
                 doc.DefaultPageSettings.Margins = new Margins(0, 0, 0, 0);
