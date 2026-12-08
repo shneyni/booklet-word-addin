@@ -10,7 +10,7 @@ namespace BookletAddin
 {
     public static class BookletPrinter
     {
-        private const float PadMm = SheetControl.PadMm;
+        private const float PadMm = Imposition.PadMm;
         private const float PrintDpi = 220f;
 
         /// <param name="shortEdgeFlip">true = הפיכה בצד הקצר (מתאים לחוברת בגיליון לרוחב)</param>

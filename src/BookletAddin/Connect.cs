@@ -79,7 +79,7 @@ namespace BookletAddin
     <button id=""BookletPrintButton""
             label=""הדפס חוברת""
             insertAfterMso=""TabPrint""
-            imageMso=""PrintPreviewAndPrint""
+            imageMso=""FilePrint""
             isDefinitive=""true""
             onAction=""OnBookletClick""/>
   </backstage>

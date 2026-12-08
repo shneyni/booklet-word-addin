@@ -1,185 +1,177 @@
 using System;
-using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Printing;
-using System.Threading;
-using System.Threading.Tasks;
+using System.Linq;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 namespace BookletAddin
 {
     public sealed class PreviewForm : Form
     {
-        private const int ThumbMaxPx = 420;
-        private const int SheetWidthPx = 560;
+        [DllImport("dwmapi.dll")]
+        private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
 
         private readonly PdfSource _pdf;
-        private readonly Dictionary<int, Bitmap> _thumbs = new Dictionary<int, Bitmap>();
-        private readonly List<SheetControl> _sheets = new List<SheetControl>();
-        private CancellationTokenSource _cts;
-
-        private ComboBox _paper, _flip, _printer;
-        private NumericUpDown _copies;
-        private Button _print, _close;
-        private FlowLayoutPanel _flow;
-        private ProgressBar _progress;
-        private Label _status;
+        private BookControl _book;
+        private DropdownButton _paper, _flip, _printer, _copies;
+        private FlatButton _print, _close, _prev, _next;
+        private CenterText _info;
+        private Panel _top, _nav;
+        private readonly ToolTip _tips = new ToolTip();
 
         public PreviewForm(PdfSource pdf)
         {
             _pdf = pdf;
             Text = "הדפס חוברת";
-            RightToLeft = RightToLeft.Yes;
-            RightToLeftLayout = true;
-            Font = new Font("Segoe UI", 9.5f);
-            StartPosition = FormStartPosition.CenterScreen;
-            Size = new Size(Math.Min(1300, Screen.PrimaryScreen.WorkingArea.Width - 80),
-                            Math.Min(900, Screen.PrimaryScreen.WorkingArea.Height - 80));
+            AutoScaleMode = AutoScaleMode.None;
+            BackColor = Theme.Bg;
+            ForeColor = Theme.Text;
+            Font = Theme.Ui(10f);
+            ShowIcon = false;
             ShowInTaskbar = false;
+            StartPosition = FormStartPosition.CenterScreen;
+            ClientSize = new Size(Theme.S(1180), Theme.S(800));
+            MinimumSize = new Size(Theme.S(1060), Theme.S(620));
 
             BuildUi();
             LoadSettings();
-            RebuildSheets();
-            Shown += (s, e) => StartRender();
-            FormClosing += (s, e) => { if (_cts != null) _cts.Cancel(); };
+            AttachHandlers();
+            LayoutTop();
+            LayoutNav();
+            UpdateNav();
         }
 
+        // ---------- בניית הממשק ----------
         private void BuildUi()
         {
-            var bar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 48, Padding = new Padding(8, 8, 8, 4), WrapContents = false };
+            _top = new Panel { Dock = DockStyle.Top, Height = Theme.S(72), BackColor = Theme.Bg };
+            _nav = new Panel { Dock = DockStyle.Bottom, Height = Theme.S(84), BackColor = Theme.Bg };
+            _book = new BookControl(_pdf) { Dock = DockStyle.Fill };
 
-            _paper = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 130 };
-            foreach (var p in Papers.All) _paper.Items.Add(p);
-            _flip = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 150 };
-            _flip.Items.AddRange(new object[] { "הפיכה בצד הקצר", "הפיכה בצד הארוך" });
-            _printer = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 260 };
-            foreach (string name in PrinterSettings.InstalledPrinters) _printer.Items.Add(name);
-            _copies = new NumericUpDown { Minimum = 1, Maximum = 99, Value = 1, Width = 50 };
-
-            _print = new Button { Text = "הדפס", Width = 90, Height = 28 };
-            _close = new Button { Text = "סגור", Width = 80, Height = 28 };
-            _print.Click += (s, e) => DoPrint();
-            _close.Click += (s, e) => Close();
-            _paper.SelectedIndexChanged += (s, e) => { Settings.Set("paper", Selected.Key); RebuildSheets(); };
-            _flip.SelectedIndexChanged += (s, e) => Settings.Set("flip", ShortEdge ? "short" : "long");
-            _printer.SelectedIndexChanged += (s, e) => Settings.Set("printer", Convert.ToString(_printer.SelectedItem));
-
-            Label L(string t) { return new Label { Text = t, AutoSize = true, Margin = new Padding(8, 7, 2, 0) }; }
-            bar.Controls.AddRange(new Control[]
+            int h = Theme.S(38);
+            _paper = new DropdownButton { Prefix = "נייר", Height = h, Items = Papers.All.Select(p => p.Label).ToArray() };
+            _flip = new DropdownButton { Prefix = "דו-צדדי", Height = h, Items = new[] { "הפיכה בצד הקצר", "הפיכה בצד הארוך" } };
+            _printer = new DropdownButton
             {
-                L("נייר:"), _paper, L("דו-צדדי:"), _flip, L("מדפסת:"), _printer, L("עותקים:"), _copies, _print, _close
-            });
-
-            _flow = new FlowLayoutPanel
-            {
-                Dock = DockStyle.Fill, AutoScroll = true, BackColor = Color.FromArgb(225, 225, 225),
-                Padding = new Padding(12), WrapContents = true
+                Prefix = "מדפסת", Height = h, MaxWidth = Theme.S(300),
+                Items = PrinterSettings.InstalledPrinters.Cast<string>().ToArray()
             };
+            _copies = new DropdownButton { Prefix = "עותקים", Height = h, Items = Enumerable.Range(1, 20).Select(i => i.ToString()).ToArray() };
 
-            var bottom = new Panel { Dock = DockStyle.Bottom, Height = 30 };
-            _progress = new ProgressBar { Dock = DockStyle.Right, Width = 220, Minimum = 0, Maximum = Math.Max(1, _pdf.PageCount) };
-            _status = new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleRight, Padding = new Padding(8, 0, 8, 0) };
-            bottom.Controls.Add(_status);
-            bottom.Controls.Add(_progress);
+            _print = new FlatButton { Kind = ButtonKind.Accent, Text = "הדפס", Glyph = "\uE749", Height = h, Width = Theme.S(120) };
+            _close = new FlatButton { Text = "סגור", Height = h, Width = Theme.S(84) };
 
-            Controls.Add(_flow);
-            Controls.Add(bottom);
-            Controls.Add(bar);
+            int nb = Theme.S(44);
+            _prev = new FlatButton { Kind = ButtonKind.Icon, Glyph = "\uE76C", Size = new Size(nb, nb) }; // ›  קודם (ימין)
+            _next = new FlatButton { Kind = ButtonKind.Icon, Glyph = "\uE76B", Size = new Size(nb, nb) }; // ‹  הבא (שמאל)
+            _info = new CenterText();
+            _tips.SetToolTip(_prev, "הפתיחה הקודמת");
+            _tips.SetToolTip(_next, "הפתיחה הבאה");
+
+            _top.Controls.AddRange(new Control[] { _paper, _flip, _printer, _copies, _print, _close });
+            _nav.Controls.AddRange(new Control[] { _prev, _next, _info });
+
+            Controls.Add(_book);
+            Controls.Add(_nav);
+            Controls.Add(_top);
         }
-
-        private PaperInfo Selected { get { return (PaperInfo)(_paper.SelectedItem ?? Papers.All[0]); } }
-        private bool ShortEdge { get { return _flip.SelectedIndex != 1; } }
 
         private void LoadSettings()
         {
-            _paper.SelectedItem = Papers.ByKey(Settings.Get("paper", "A4"));
+            _paper.SelectedIndex = Array.IndexOf(Papers.All, Papers.ByKey(Settings.Get("paper", "A4")));
             _flip.SelectedIndex = Settings.Get("flip", "short") == "long" ? 1 : 0;
+
             string def = new PrinterSettings().PrinterName;
             string saved = Settings.Get("printer", def);
-            int i = _printer.Items.IndexOf(saved);
-            if (i < 0) i = _printer.Items.IndexOf(def);
-            if (i < 0 && _printer.Items.Count > 0) i = 0;
+            int i = Array.IndexOf(_printer.Items, saved);
+            if (i < 0) i = Array.IndexOf(_printer.Items, def);
+            if (i < 0 && _printer.Items.Length > 0) i = 0;
             _printer.SelectedIndex = i;
+            _copies.SelectedIndex = 0;
+            _book.Paper = SelectedPaper;
         }
 
-        private void RebuildSheets()
+        private void AttachHandlers()
         {
-            _flow.SuspendLayout();
-            foreach (var c in _sheets) { c.Parent.Dispose(); }
-            _sheets.Clear();
-            _flow.Controls.Clear();
+            _paper.SelectedIndexChanged += (s, e) => { Settings.Set("paper", SelectedPaper.Key); _book.Paper = SelectedPaper; UpdateNav(); };
+            _flip.SelectedIndexChanged += (s, e) => Settings.Set("flip", ShortEdge ? "short" : "long");
+            _printer.SelectedIndexChanged += (s, e) => Settings.Set("printer", _printer.SelectedText ?? "");
 
-            var layout = Imposition.Impose(_pdf.PageCount);
-            foreach (var side in layout.Sides)
+            foreach (var c in new Control[] { _paper, _flip, _printer, _copies }) c.SizeChanged += (s, e) => LayoutTop();
+            _top.Resize += (s, e) => LayoutTop();
+            _nav.Resize += (s, e) => LayoutNav();
+
+            _prev.Click += (s, e) => _book.Prev();
+            _next.Click += (s, e) => _book.Next();
+            _book.SpreadChanged += (s, e) => UpdateNav();
+            _print.Click += (s, e) => DoPrint();
+            _close.Click += (s, e) => Close();
+            Shown += (s, e) => _book.Focus();
+        }
+
+        private PaperInfo SelectedPaper { get { return Papers.All[Math.Max(0, _paper.SelectedIndex)]; } }
+        private bool ShortEdge { get { return _flip.SelectedIndex != 1; } }
+
+        // ---------- סידור ידני (פיזי, ימין לשמאל) ----------
+        private void LayoutTop()
+        {
+            int pad = Theme.S(20), gap = Theme.S(8), h = Theme.S(38);
+            int y = (_top.Height - h) / 2;
+            int x = _top.Width - pad;
+            foreach (var c in new Control[] { _paper, _flip, _printer, _copies })
             {
-                var holder = new Panel { Width = SheetWidthPx, Margin = new Padding(8), BackColor = _flow.BackColor };
-                var caption = new Label
-                {
-                    Dock = DockStyle.Top, Height = 22, TextAlign = ContentAlignment.MiddleCenter,
-                    Text = "גיליון " + side.Sheet + " – " + (side.IsFront ? "חזית" : "גב")
-                };
-                var sheet = new SheetControl
-                {
-                    Dock = DockStyle.Top, Width = SheetWidthPx, Side = side, PageCount = _pdf.PageCount,
-                    GetThumb = GetThumb
-                };
-                sheet.Paper = Selected;
-                holder.Height = caption.Height + sheet.Height;
-                holder.Controls.Add(sheet);
-                holder.Controls.Add(caption);
-                _flow.Controls.Add(holder);
-                _sheets.Add(sheet);
+                c.Top = y;
+                x -= c.Width;
+                c.Left = x;
+                x -= gap;
             }
-            _flow.ResumeLayout();
+            _print.SetBounds(pad, y, Theme.S(120), h);
+            _close.SetBounds(pad + Theme.S(120) + gap, y, Theme.S(84), h);
         }
 
-        private Bitmap GetThumb(int index)
+        private void LayoutNav()
         {
-            lock (_thumbs) { Bitmap b; return _thumbs.TryGetValue(index, out b) ? b : null; }
+            int pad = Theme.S(32), b = _prev.Width;
+            int y = (_nav.Height - b) / 2;
+            _prev.SetBounds(_nav.Width - pad - b, y, b, b);
+            _next.SetBounds(pad, y, b, b);
+            int left = _next.Right + Theme.S(16), right = _prev.Left - Theme.S(16);
+            _info.SetBounds(left, 0, Math.Max(10, right - left), _nav.Height);
         }
 
-        private void StartRender()
+        private void UpdateNav()
         {
-            _cts = new CancellationTokenSource();
-            var token = _cts.Token;
-            int total = _pdf.PageCount;
-            _status.Text = "מכין תצוגה…";
+            _prev.Enabled = _book.CanPrev;
+            _next.Enabled = _book.CanNext;
+            int sheets = _book.PaddedPages / 4, blanks = _book.PaddedPages - _book.TotalPages;
+            string sub = sheets + (sheets == 1 ? " גיליון" : " גיליונות") + " להדפסה" +
+                         (blanks > 0 ? " · " + blanks + (blanks == 1 ? " עמוד ריק להשלמה" : " עמודים ריקים להשלמה") : "");
+            _info.Set(_book.Describe(), sub);
+        }
 
-            Task.Run(() =>
+        // ---------- מקלדת ----------
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            switch (keyData)
             {
-                for (int i = 0; i < total; i++)
-                {
-                    if (token.IsCancellationRequested) return;
-                    Bitmap bmp;
-                    try { bmp = _pdf.RenderThumb(i, ThumbMaxPx); }
-                    catch (ObjectDisposedException) { return; }
-                    lock (_thumbs) { _thumbs[i] = bmp; }
-
-                    int done = i + 1;
-                    try
-                    {
-                        BeginInvoke((Action)(() =>
-                        {
-                            if (IsDisposed) return;
-                            _progress.Value = Math.Min(_progress.Maximum, done);
-                            _status.Text = done < total ? "מרנדר עמוד " + done + " מתוך " + total : "מוכן. " + total + " עמודים";
-                            foreach (var s in _sheets) s.Invalidate();
-                        }));
-                    }
-                    catch (InvalidOperationException) { return; }
-                }
-            }, token);
+                case Keys.Left: case Keys.PageDown: _book.Next(); return true;   // חוברת עברית: שמאל = קדימה
+                case Keys.Right: case Keys.PageUp: _book.Prev(); return true;
+                case Keys.Home: _book.Spread = 0; return true;
+                case Keys.End: _book.Spread = _book.SpreadCount - 1; return true;
+                case Keys.Escape: Close(); return true;
+            }
+            return base.ProcessCmdKey(ref msg, keyData);
         }
 
+        // ---------- הדפסה ----------
         private void DoPrint()
         {
-            if (_printer.SelectedItem == null) { MessageBox.Show(this, "לא נבחרה מדפסת.", Text); return; }
+            if (string.IsNullOrEmpty(_printer.SelectedText)) { MessageBox.Show(this, "לא נבחרה מדפסת.", Text); return; }
             _print.Enabled = false;
             try
             {
-                BookletPrinter.Print(_pdf, Selected, ShortEdge, Convert.ToString(_printer.SelectedItem),
-                                     (int)_copies.Value, this);
-                _status.Text = "נשלח להדפסה";
+                BookletPrinter.Print(_pdf, SelectedPaper, ShortEdge, _printer.SelectedText, _copies.SelectedIndex + 1, this);
             }
             catch (Exception ex)
             {
@@ -190,13 +182,27 @@ namespace BookletAddin
             finally { _print.Enabled = true; }
         }
 
+        // ---------- מראה Windows 11 ----------
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            try
+            {
+                int dark = Theme.Dark ? 1 : 0;
+                DwmSetWindowAttribute(Handle, 20, ref dark, 4);       // שורת כותרת כהה
+                int round = 2;
+                DwmSetWindowAttribute(Handle, 33, ref round, 4);      // פינות מעוגלות
+                int cap = Theme.Bg.R | (Theme.Bg.G << 8) | (Theme.Bg.B << 16);
+                DwmSetWindowAttribute(Handle, 35, ref cap, 4);        // צבע שורת הכותרת = צבע הרקע
+                int txt = Theme.Text.R | (Theme.Text.G << 8) | (Theme.Text.B << 16);
+                DwmSetWindowAttribute(Handle, 36, ref txt, 4);
+            }
+            catch { }
+        }
+
         protected override void Dispose(bool disposing)
         {
-            if (disposing)
-            {
-                if (_cts != null) _cts.Cancel();
-                lock (_thumbs) { foreach (var b in _thumbs.Values) b.Dispose(); _thumbs.Clear(); }
-            }
+            if (disposing) _tips.Dispose();
             base.Dispose(disposing);
         }
     }

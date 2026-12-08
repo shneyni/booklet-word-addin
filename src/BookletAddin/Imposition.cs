@@ -49,6 +49,9 @@ namespace BookletAddin
 
     public static class Imposition
     {
+        /// <summary>שוליים בטוחים סביב כל עמוד, במ"מ.</summary>
+        public const float PadMm = 4f;
+
         /// <summary>סידור חוברת מימין לשמאל (כריכה בצד ימין). זהה ל-impose() ב-shared.js של תוסף כרום.</summary>
         public static BookletLayout Impose(int pageCount)
         {
